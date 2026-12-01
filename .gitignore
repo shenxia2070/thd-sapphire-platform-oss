@@ -1,0 +1,13 @@
+.venv/
+.build/
+.vpk-test/
+__pycache__/
+releases/
+/Sapphire.exe
+public-relay.txt
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log

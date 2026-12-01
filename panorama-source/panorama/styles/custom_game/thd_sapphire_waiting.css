@@ -1,0 +1,80 @@
+.SapphireWaiting {
+    visibility: collapse;
+    width: 324px;
+    horizontal-align: left;
+    vertical-align: center;
+    margin-left: 32px;
+    padding: 14px 16px;
+    flow-children: down;
+    background-color: #101725f2;
+    border: 1px solid #334b6a;
+    border-radius: 8px;
+    box-shadow: fill #00000075 0px 4px 14px 0px;
+}
+
+.SapphireWaiting.HasRoster {
+    visibility: visible;
+}
+
+.SapphireWaitingHeader {
+    width: 100%;
+    height: 34px;
+}
+
+.SapphireWaitingTitle {
+    color: #f0f5ff;
+    font-size: 22px;
+    font-weight: semi-bold;
+    vertical-align: center;
+}
+
+.SapphireWaitingCount {
+    horizontal-align: right;
+    vertical-align: center;
+    color: #a9bddc;
+    font-size: 17px;
+}
+
+.SapphireWaitingRows {
+    width: 100%;
+    flow-children: down;
+}
+
+.SapphireWaitingRow {
+    width: 100%;
+    height: 31px;
+    margin-top: 4px;
+    padding: 0px 8px;
+    flow-children: right;
+    background-color: #1b273a;
+    border-radius: 4px;
+}
+
+.SapphireWaitingName {
+    width: fill-parent-flow(1.0);
+    vertical-align: center;
+    color: #e4ebf8;
+    font-size: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.SapphireWaitingState {
+    width: 78px;
+    height: 23px;
+    padding: 1px 0px;
+    vertical-align: center;
+    text-align: center;
+    color: #ff969d;
+    background-color: #49252f;
+    border-radius: 4px;
+    font-size: 15px;
+    font-weight: semi-bold;
+    transition-property: color, background-color;
+    transition-duration: 0.20s;
+}
+
+.SapphireWaitingRow.IsConnected .SapphireWaitingState {
+    color: #9bf1bb;
+    background-color: #234a3c;
+}
