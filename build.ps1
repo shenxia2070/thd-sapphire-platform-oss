@@ -60,11 +60,28 @@ if ($toolHash -ne '41C9E9F0DF54B3AD02E67A11726756E5C73283BD7C2E1B04ACFA5AE4C2ED3
 Expand-Archive -LiteralPath $toolZip -DestinationPath $toolDir -Force
 $depotExe = Join-Path $toolDir 'DepotDownloader.exe'
 $depotLicense = Join-Path $toolDir 'LICENSE'
-$dotaRoot = & $python -c 'from dota import find_dota; print(find_dota() or "")'
-if ($LASTEXITCODE -or !$dotaRoot) { throw 'Dota 2 is required to compile the waiting screen.' }
-& (Join-Path $PSScriptRoot 'compile-waiting-ui.ps1') -DotaRoot $dotaRoot
-$waitingUi = Join-Path $PSScriptRoot '.build/waiting_ui'
-& $python -m PyInstaller --noconfirm --clean --onefile --windowed --name Sapphire --icon (Join-Path $PSScriptRoot "assets/thd-icon.ico") --add-data (Join-Path $PSScriptRoot "assets/thd-icon.ico:assets") --add-data (Join-Path $PSScriptRoot "listen_room.lua:.") --add-data (Join-Path $PSScriptRoot "apply-update.ps1:.") --add-data "${depotExe}:tools" --add-data "${depotLicense}:licenses/depotdownloader" --add-data "${waitingUi}:waiting_ui" --add-data "${bundledChannel}:." --add-data "${bundledRelay}:." --workpath .build --specpath .build --distpath $OutputDirectory client.py
+$clientVersion = & $python -c 'from client_update import VERSION; print(VERSION)'
+if ($LASTEXITCODE -or $clientVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid client version.' }
+$versionTuple = ($clientVersion.Split('.') + '0') -join ', '
+$versionFile = Join-Path $PSScriptRoot '.build/windows-version.txt'
+$versionInfo = @"
+VSVersionInfo(
+    ffi=FixedFileInfo(filevers=($versionTuple), prodvers=($versionTuple),
+        mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+    kids=[
+        StringFileInfo([StringTable('040904B0', [
+            StringStruct('FileDescription', 'THD Sapphire Platform'),
+            StringStruct('FileVersion', '$clientVersion'),
+            StringStruct('InternalName', 'Sapphire'),
+            StringStruct('OriginalFilename', 'Sapphire.exe'),
+            StringStruct('ProductName', 'THD Sapphire Platform'),
+            StringStruct('ProductVersion', '$clientVersion'),
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])])
+    ])
+"@
+[System.IO.File]::WriteAllText($versionFile, $versionInfo)
+& $python -m PyInstaller --noconfirm --clean --onefile --windowed --name Sapphire --version-file $versionFile --icon (Join-Path $PSScriptRoot "assets/thd-icon.ico") --add-data (Join-Path $PSScriptRoot "assets/thd-icon.ico:assets") --add-data (Join-Path $PSScriptRoot "listen_room.lua:.") --add-data (Join-Path $PSScriptRoot "apply-update.ps1:.") --add-data "${depotExe}:tools" --add-data "${depotLicense}:licenses/depotdownloader" --add-data (Join-Path $PSScriptRoot "PRIVACY.md:.") --add-data "${bundledChannel}:." --add-data "${bundledRelay}:." --workpath .build --specpath .build --distpath $OutputDirectory client.py
 if ($LASTEXITCODE) { throw 'Client build failed.' }
 $clientExe = Join-Path $OutputDirectory 'Sapphire.exe'
 $setupExe = Join-Path $OutputDirectory 'SapphireSetup.exe'

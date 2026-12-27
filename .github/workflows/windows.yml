@@ -1,0 +1,35 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Build and verify the unsigned client from this checkout
+        shell: pwsh
+        run: |
+          ./build.ps1 -OutputDirectory releases
+          ./.venv/Scripts/python.exe release_source.py
+          if ($LASTEXITCODE) { throw 'Source archive failed' }
+          ./.venv/Scripts/python.exe -m unittest -v test_privacy_notice
+          if ($LASTEXITCODE) { throw 'Privacy tests failed' }
+          ./.venv/Scripts/python.exe client.py --self-test --result .build/source-test.json
+          if ($LASTEXITCODE) { throw 'Source tests failed' }
+          ./.venv/Scripts/python.exe verify_build.py
+          if ($LASTEXITCODE) { throw 'Packaged build verification failed' }

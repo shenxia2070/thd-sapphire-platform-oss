@@ -175,6 +175,20 @@ def remap_native_conflicts(package, native_ids):
     return replacements
 
 
+def waiting_ui_hashes(vpk):
+    # The Workshop map owns the UI. VPK.read checks the entry length and CRC.
+    hashes = []
+    for path in WAITING_ASSETS:
+        try:
+            data = vpk.read(path)
+            if not data:
+                raise ValueError("Empty entry")
+            hashes.append(hashlib.sha256(data).digest())
+        except (KeyError, OSError, ValueError) as error:
+            raise ValueError(f"工坊地图的等待界面缺失或损坏（{Path(path).name}）。请更新或重新下载蓝宝石地图。") from error
+    return hashes
+
+
 def prepare_game(game, source=None):
     executable = game / "game/bin/win64/dota2.exe"
     if not executable.is_file():
@@ -183,6 +197,7 @@ def prepare_game(game, source=None):
     if not source.is_file():
         raise ValueError(f"请先在 Steam 订阅蓝宝石公版（{WORKSHOP}），等下载完成后重试。")
     vpk = VPK(source)
+    ui_hashes = waiting_ui_hashes(vpk)
     archives = [vpk.archive_path(index) for index in sorted(vpk.payload_lengths()) if index != INLINE_ARCHIVE]
     source_hashes = []
     for part in (source, *archives):
@@ -191,16 +206,10 @@ def prepare_game(game, source=None):
     source_hash = ":".join(source_hashes)
     lua = (ASSETS / "listen_room.lua").read_bytes().lstrip(b"\xef\xbb\xbf")
     ids = VPK(game / "game/dota/pak01_dir.vpk").read("scripts/npc/npc_ability_ids.txt")
-    try:
-        ui_root = ASSETS / "waiting_ui"
-        if not ui_root.is_dir():
-            ui_root = ASSETS / ".build/waiting_ui"
-        ui_assets = {path: (ui_root / path).read_bytes() for path in WAITING_ASSETS}
-    except OSError as error:
-        raise ValueError("缺少等待界面资源。请使用完整的蓝宝石客户端。") from error
+    # Keep the existing room fingerprint when the map provides identical assets.
     version_hash = hashlib.sha256(f"{WORKSHOP}:{source_hash}:sapphire-addon-v5:".encode() + lua + ids)
-    for content in ui_assets.values():
-        version_hash.update(hashlib.sha256(content).digest())
+    for digest in ui_hashes:
+        version_hash.update(digest)
     fingerprint = version_hash.hexdigest()
     # The launcher owns only this distinct addon. The Workshop copy is the input.
     dest = game / "game/dota_addons" / ADDON
@@ -237,7 +246,6 @@ def prepare_game(game, source=None):
         raise ValueError("蓝宝石地图的运行入口已变化。")
     suffix = suffix.replace(b"TableManager:Init()", b"TableManager:Init()" + setup, 1)
     replacements = remap_native_conflicts(vpk, ids)
-    replacements.update(ui_assets)
     replacements.update({script_path: prefix + lua + b"\n" + actual + suffix, "addoninfo.txt": info})
     if bootstrap in vpk.entries:
         role = vpk.read(bootstrap)

@@ -17,6 +17,7 @@ import webbrowser
 import client_update
 import dota
 import player_history
+import privacy_notice
 import reconnect
 import relay
 import workshop
@@ -53,8 +54,9 @@ class Launch:
 
 
 class App:
-    def __init__(self, root):
+    def __init__(self, root, *, automatic=False):
         self.root = root
+        self.automatic = automatic
         self.root.title(f"蓝宝石联机平台 {VERSION}")
         self.root.iconbitmap(default=str(dota.APP_ICON))
         screen_width, screen_height = self.root.maxsize()
@@ -96,6 +98,9 @@ class App:
         self.map_detail = tk.StringVar()
         self.console_binding_text = tk.StringVar(value="等待 Steam 登录")
         self.details = tk.StringVar(value="正在连接公网大厅。" if self.relay_endpoint else "请配置公网中继服务后再联机。")
+        if self.relay_endpoint and not automatic:
+            self.relay_status.set("手动刷新")
+            self.details.set("点「刷新大厅」查询公开房间，也可直接建房或凭码加入。")
         self.summary = tk.StringVar(value="公网大厅")
         self.nickname = tk.StringVar()
         self.steam_status = tk.StringVar(value="正在读取 Steam 登录状态…")
@@ -137,14 +142,25 @@ class App:
         self._styles()
         self._layout()
         self.work(self._initial_setup, self._initial_done)
-        self.check_updates()
+        if self.automatic:
+            self.check_updates()
         self.root.after(25, self.tick)
+
+    def privacy_settings(self):
+        choice = privacy_notice.choose(self.root, settings=True)
+        if choice is not None:
+            self.automatic = choice
+            self.update_history_caption()
+            if self.relay_endpoint and not choice:
+                self.relay_status.set("手动刷新")
 
     def _styles(self):
         style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure(".", background=CARD, foreground=INK, font=("Microsoft YaHei UI", 10))
-        style.configure("TButton", background="#233653", borderwidth=0, padding=(12, 8))
+        # Preserve space for the lobby list and manual refresh at high DPI.
+        vertical = 3 if self.root.tk.call("tk", "scaling") >= 1.6 else 8
+        style.configure("TButton", background="#233653", borderwidth=0, padding=(12, vertical))
         style.configure("Accent.TButton", background=BLUE, foreground="white")
         style.map("TButton", background=[("disabled", "#1a293f"), ("active", "#324b72")],
                   foreground=[("disabled", "#7586a0")])
@@ -176,7 +192,7 @@ class App:
         header.pack(fill="x", pady=(0, 10))
         self._label(header, "蓝宝石联机平台", size=22, bold=True, bg=BG).pack(side="left")
         ttk.Button(header, textvariable=self.history_caption, command=self.show_history).pack(side="right")
-        self._label(header, "5v5 地图  ·  本地主机", bg=BG, fg=SUBTLE).pack(side="right", padx=(0, 14), pady=5)
+        ttk.Button(header, text="隐私设置", command=self.privacy_settings).pack(side="right", padx=8)
 
         room_controls = self._card(body)
         room_controls.configure(pady=8)
@@ -184,6 +200,7 @@ class App:
         room_header.pack(fill="x", pady=(0, 7))
         self._label(room_header, variable=self.summary, bold=True, size=14).pack(side="left")
         self.player_hint = self._label(room_header, "点击玩家查看战绩", fg=SUBTLE)
+        self.refresh_rooms = ttk.Button(room_header, text="刷新大厅", command=lambda: self.poll_room_list(manual=True))
         actions = tk.Frame(room_controls, bg=CARD)
         actions.pack(fill="x")
         self.ready_button = ttk.Button(actions, text="准备", command=self.ready, style="Accent.TButton")
@@ -464,7 +481,7 @@ class App:
     def _initial_done(self, game):
         if game and not self.game_path.get():
             self.game_path.set(str(game))
-        if self.selected_game():
+        if self.automatic and self.selected_game():
             self.check_map()
 
     def open_steam(self):
@@ -520,7 +537,7 @@ class App:
             self.reconnect_ticket = saved if saved and saved.peer else None
             self.host_ticket = (reconnect.load_host(dota.STATE / "host-reconnect", identity.account_id)
                                 if identity else None)
-            if identity:
+            if identity and self.automatic:
                 self.request_history(identity.account_id)
             self.update_history_caption()
             if self.history_view_account is None:
@@ -591,13 +608,15 @@ class App:
                 self.history_cache[account] = data, status
                 if self.viewed_account() == account:
                     self.render_history()
-        if (self.steam or self.room) and now >= self.next_ladder_poll:
+        if self.automatic and (self.steam or self.room) and now >= self.next_ladder_poll:
             self.request_ladder()
 
     def ladder_label(self, account):
         if not account:
             return "—"
         if self.ladder is None:
+            if not self.automatic and not self.ladder_loading and not self.ladder_error:
+                return "未查询"
             return "天梯暂不可用" if self.ladder_error else "查询中…"
         entry = self.ladder.get(account)
         return entry.label if entry else "暂无天梯分"
@@ -626,6 +645,8 @@ class App:
         account = self.viewed_account()
         if account:
             self.request_history(account)
+            if not self.automatic:
+                self.request_ladder()
         if not self.history_window or not self.history_window.winfo_exists():
             window = self.history_window = tk.Toplevel(self.root, bg=BG)
             window.geometry("810x650")
@@ -661,9 +682,9 @@ class App:
             self._label(header, f"Dota 2 ID  {account}", fg=SUBTLE).pack(fill="x")
             self._label(header, f"天梯分  {self.ladder_label(account)}", size=18, bold=True, fg="#f1c675").pack(fill="x")
         if not history:
-            message = "登录 Steam 后自动查询战绩。"
+            message = "登录 Steam 后自动查询战绩。" if self.automatic else "登录 Steam 后点「刷新」查询战绩。"
             if account:
-                message = "正在查询蓝宝石战绩…" if account in self.history_pending else status
+                message = "正在查询蓝宝石战绩…" if account in self.history_pending else status or "点「刷新」查询战绩。"
             self._label(body, message, bg=BG, fg=SUBTLE).pack(fill="x")
             return
 
@@ -860,7 +881,7 @@ class App:
         except OSError:
             pass
 
-    def poll_room_list(self):
+    def poll_room_list(self, *, manual=False):
         if not self.relay_endpoint:
             return
         try:
@@ -872,8 +893,11 @@ class App:
             self.public_rooms = rooms
             self.relay_status.set("已连接" if success else "暂时无法连接公网中继")
         now = time.monotonic()
-        if self.room or self.directory_pending or now < self.next_directory_poll:
+        if self.room or self.directory_pending or (not manual and (not self.automatic or now < self.next_directory_poll)):
             return
+        if manual:
+            self.relay_status.set("正在刷新…")
+            self.details.set("正在连接公网大厅。")
         self.next_directory_poll = now + 3
         self.directory_pending = True
 
@@ -1475,10 +1499,12 @@ class App:
                 self.table.heading(key, text=title, anchor="w")
             if room:
                 self.table.configure(displaycolumns=("name", "rating", "status", "network"))
+                self.refresh_rooms.pack_forget()
                 self.player_hint.pack(side="right")
             else:
                 self.table.configure(displaycolumns=("name", "status", "network"))
                 self.player_hint.pack_forget()
+                self.refresh_rooms.pack(side="right")
         rows = {}
         if room:
             status = ("等待主机重连" if room.recovering_until else
@@ -1509,6 +1535,8 @@ class App:
             self.render_room_list()
         can_enter = not (has_room or self.busy) and bool(self.relay_endpoint and self.steam and self.steam.nickname)
         self.create_button.configure(state="normal" if can_enter else "disabled")
+        self.refresh_rooms.configure(state="normal" if self.relay_endpoint and not room and not self.directory_pending
+                                     else "disabled")
         self.join_button.configure(state="normal" if can_enter else "disabled")
         self.copy_button.configure(state="normal" if has_room else "disabled")
         self.leave_button.configure(state="normal" if has_room else "disabled")
@@ -1688,6 +1716,13 @@ if __name__ == "__main__":
         install()
     else:
         root = tk.Tk()
-        App(root)
+        root.withdraw()
+        # The updater waits for the first usable window, including this local notice.
         root.after_idle(client_update.mark_startup)
-        root.mainloop()
+        choice = privacy_notice.choose(root)
+        if choice is None:
+            root.destroy()
+        else:
+            App(root, automatic=choice)
+            root.deiconify()
+            root.mainloop()

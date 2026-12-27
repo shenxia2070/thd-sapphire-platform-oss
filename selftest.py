@@ -1,6 +1,7 @@
 """Smoke tests for the actual UDP room protocol and the desktop shell."""
 
 import asyncio
+import hashlib
 import os
 import socket
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -64,7 +65,7 @@ def check_steam_startup():
     from client import App, messagebox
 
     window = tk.Tk()
-    app = App(window)
+    app = App(window, automatic=True)
     # This test drives Steam and history polling explicitly.
     for callback in window.tk.splitlist(window.tk.call("after", "info")):
         window.after_cancel(callback)
@@ -151,7 +152,7 @@ def check_client_update():
     window = tk.Tk()
     with patch.object(client_update, "channel_url", return_value=url), \
             patch.object(client_update, "check", return_value=update) as check:
-        app = App(window)
+        app = App(window, automatic=True)
         try:
             payload = app.update_results.get(timeout=3)
             check.assert_called_once_with(url)
@@ -285,7 +286,7 @@ def check_compact_room():
     original_scaling = window.tk.call("tk", "scaling")
     window.tk.call("tk", "scaling", 2.0)
     with patch.object(client_update, "channel_url", return_value=""), patch.object(App, "work"):
-        app = App(window)
+        app = App(window, automatic=True)
     for callback in window.tk.splitlist(window.tk.call("after", "info")):
         window.after_cancel(callback)
     owner = open_test_room("房主", target=2)
@@ -984,9 +985,46 @@ def check_split_workshop_vpk():
         assert package.read("itembuilds/" + guide_name.decode("utf-8", "surrogateescape") + ".txt") == guide
 
 
+def check_workshop_waiting_ui():
+    with TemporaryDirectory(prefix="sapphire-ui-test-") as temp:
+        folder = Path(temp)
+        empty = folder / "empty.vpk"
+        empty.write_bytes(struct.pack("<III", 0x55AA1234, 1, 1) + b"\0")
+        assets = {path: path.encode() for path in dota.WAITING_ASSETS}
+        source = folder / "map.vpk"
+        VPK(empty).patch({
+            **assets,
+            "addoninfo.txt": b'"1_thdots_map" { "MaxPlayers" "1" }',
+            f"maps/{dota.MAP}.vpk": b"map",
+            "scripts/vscripts/addon_game_mode.lua": b"function Activate()\nTableManager:Init()\nend",
+        }, source)
+        ui = VPK(source)
+        assert dota.waiting_ui_hashes(ui) == [hashlib.sha256(data).digest() for data in assets.values()]
+        executable = folder / "game/bin/win64/dota2.exe"
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+        native = folder / "game/dota/pak01_dir.vpk"
+        native.parent.mkdir()
+        VPK(empty).patch({"scripts/npc/npc_ability_ids.txt": b"ids"}, native)
+        fingerprint = dota.prepare_game(folder, source)
+        assert dota.prepare_game(folder, source) == fingerprint
+        prepared = VPK(folder / "game/dota_addons" / dota.ADDON / "pak01_dir.vpk")
+        assert all(prepared.read(path) == content for path, content in assets.items())
+        for index, path in enumerate(assets):
+            missing = folder / f"missing-{index}.vpk"
+            VPK(empty).patch({key: value for key, value in assets.items() if key != path}, missing)
+            try:
+                dota.waiting_ui_hashes(VPK(missing))
+            except ValueError as error:
+                assert Path(path).name in str(error)
+            else:
+                raise AssertionError(f"Missing waiting UI accepted: {path}")
+
+
 def run_checks():
     check_workshop_states()
     check_split_workshop_vpk()
+    check_workshop_waiting_ui()
     check_steam_identity()
     check_steam_startup()
     check_client_update()
@@ -1086,6 +1124,7 @@ def run_checks():
     from client import App
     window = tk.Tk()
     app = App(window)
+    app.steam_startup_checked = True  # No interactive Steam prompt on a clean CI runner.
     window.update()
     assert window.winfo_width() >= 760
     app.show_map_dialog("本机地图不是最新版本。")
@@ -1099,7 +1138,8 @@ def run_checks():
               "map_dialog": "passed", "start_gate_and_game_dispatch": "passed", "room_discovery": "passed",
               "steam_identity_and_startup": "passed", "client_update": "passed", "compact_room": "passed",
               "host_auth_and_reconnect": "passed", "match_lifecycle": "passed",
-              "udp_probe_game_and_wss_compatibility": "passed", "split_workshop_vpk": "passed"}
+              "udp_probe_game_and_wss_compatibility": "passed", "split_workshop_vpk": "passed",
+              "workshop_waiting_ui": "passed"}
     if "--result" in sys.argv:
         path = Path(sys.argv[sys.argv.index("--result") + 1])
         path.write_text(json.dumps(result), encoding="utf-8")

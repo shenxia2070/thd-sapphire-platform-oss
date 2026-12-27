@@ -1,10 +1,14 @@
-# 蓝宝石联机平台
+# THD Sapphire Platform · 蓝宝石联机平台
 
-Windows 10/11 x64 客户端。通过公网目录提供 1–10 人房间匹配，使用蓝宝石 5v5 地图。Dota 2 对局由玩家电脑开图，平台负责转发对局流量。本项目源码、构建脚本和发布物都在此目录。
+Windows 10/11 x64 客户端。通过公网目录提供 1–10 人房间匹配，使用蓝宝石 5v5 地图。Dota 2 对局由玩家电脑开图，平台负责转发对局流量。这里是开发中的公开源码。已发布的 0.4.12 支持局域网和虚拟局域网，具体功能以对应版本的说明为准。
+
+[公开下载与版本说明](https://github.com/shenxia2070/thd-sapphire-releases/releases) · [Code signing policy](CODE_SIGNING.md) · [隐私政策 / Privacy policy](PRIVACY.md)
+
+本项目正在申请 SignPath Foundation 签名。现有下载包尚未使用该服务签名。
 
 ## 开一局
 
-1. 每位玩家安装 Dota 2 并登录 Steam。平台启动时会检查蓝宝石公版工坊项目 2068130513。缺少地图或版本过旧时，点「地图管理」选择「前往 Steam 工坊」或「平台下载 / 更新」。安装包内不带游戏地图。
+1. 每位玩家安装 Dota 2 并登录 Steam。启用自动联网时，平台启动后会检查蓝宝石公版工坊项目 2068130513。缺少地图或版本过旧时，点「地图管理」选择「前往 Steam 工坊」或「平台下载 / 更新」。安装包内不带游戏地图。
 2. 两台客户端使用同一个公网中继。在平台里确认「公网大厅」显示已连接。
 3. 一人设定人数并创建房间。队友可在公网大厅双击房间加入，也可以使用房间码。有人准备后会显示「准备中」，有空位时仍可加入。等待入场和游戏进行中的房间仍显示。平台自动为房主核对地图，其他队员各点「准备」。首次准备会生成约 2 GB 的联机副本。
 4. 达到设定人数且全员准备后，创建房间的人点「开始」。平台检查房主与队友的网络连通性，通过后由房主加载地图，其他玩家自动连接。游戏已打开时请停在 Dota 2 主菜单，平台会切到游戏窗口并发送建房或入房指令。还没打开游戏的玩家由平台启动。
@@ -50,13 +54,11 @@ Start-Process -FilePath '.\Sapphire.exe'
 
 [蓝宝石公版工坊项目](https://steamcommunity.com/sharedfiles/filedetails/?id=2068130513)
 
-[Steamworks 多人游戏与蓝宝石游廊匹配参考](docs/steamworks-multiplayer.md)
-
 ## Steam 身份
 
 客户端启动时读取当前登录的本机 SteamID，并将 Steam 昵称同步到大厅。Steam 未登录时会询问是否打开 Steam。登录后平台自动更新身份，使用当前昵称创建或加入房间。
 
-登录后，客户端用当前账号的 Dota 2 ID 查询 [蓝宝石战绩站](https://lykfw.vip/)，并在大厅突出显示当前天梯分。房内名单也显示各玩家的天梯分，点击一行即可查看该玩家的天梯、常用英雄和最近对局。定级中的玩家会有对应标记，尚未上榜时显示「暂无天梯分」。
+启用自动联网并登录后，客户端用当前账号的 Dota 2 ID 查询 [蓝宝石战绩站](https://lykfw.vip/)，并在大厅突出显示当前天梯分。房内名单也显示各玩家的天梯分，点击一行即可查看该玩家的天梯、常用英雄和最近对局。定级中的玩家会有对应标记，尚未上榜时显示「暂无天梯分」。
 
 ## 地图管理
 
@@ -78,14 +80,14 @@ Start-Process -FilePath '.\Sapphire.exe'
 
 ```powershell
 .\build.ps1
-python client.py --self-test
+.\.venv\Scripts\python.exe client.py --self-test
 ```
 
 - `releases/SapphireSetup.exe` 为当前用户安装包，创建桌面和开始菜单快捷方式。
 - 项目根目录的 `Sapphire.exe` 可直接运行，发布目录也保留免安装版。
 - `releases/SapphirePortable.zip` 为免安装压缩包，解压后双击 `Sapphire.exe`。
 - `releases/update-manifest.json` 由打包脚本生成，里面的版本号与客户端和安装包相同。
-- 等待界面的 Panorama 源文件在 Dota 的 `content/dota_addons/thd_public/panorama`。构建会调用 Dota 资源编译器，并把三个等待界面资源打进启动器。
+- 组队准备时，客户端直接使用玩家已安装的公版地图内的等待界面。缺失时需更新地图。
 - 客户端配置在当前用户的 LocalAppData 下。
 - `vpk.py` 基于蓝宝石项目原有的 VPK 补丁工具，仓库附 GPL-3.0 许可。
 
@@ -95,11 +97,11 @@ python client.py --self-test
 
 1. 确定一个所有玩家都能匿名访问的固定 HTTPS 清单地址。在项目根目录创建 `update-channel.txt`，写入这一条完整地址。也可用 `.\build.ps1 -UpdateManifestUrl <清单网址>` 给单次构建指定地址。客户端会把地址打包进程序。
 2. 发布新版时，修改 `client_update.py` 中的 `VERSION` 并重新打包。上传 `releases/SapphirePortable.zip` 和 `releases/update-manifest.json`。如果 ZIP 和清单在不同下载地址，`download_url` 填写 ZIP 的完整 HTTPS 下载地址。每次发布沿用原来的清单地址。
-3. 客户端启动时会在后台检查更新，也可点击「检查更新」。从 0.4.9 起，点击「更新并重启」即可下载、校验、替换当前程序并自动打开新版。当前程序目录需要有写入权限。使用 0.4.8 或更早版本的玩家首次仍需解压 0.4.9。
+3. 启用自动联网后，客户端启动时会在后台检查更新，也可点击「检查更新」。从 0.4.9 起，点击「更新并重启」即可下载、校验、替换当前程序并自动打开新版。当前程序目录需要有写入权限。使用 0.4.8 或更早版本的玩家首次仍需解压 0.4.9。
 
 清单包含 ZIP 的大小和 SHA-256 校验值。客户端下载时显示进度和速度，遇到中断会重试，下载源支持 HTTP Range 时继续已有进度。可通过 `build.ps1 -UpdateMirrorUrls` 提供镜像的直接 HTTPS 文件地址，地址中的 `{version}` 会替换为发布版本。将同一份 ZIP 发布到镜像后，客户端会优先尝试配置的镜像，失败后回退到 GitHub。
 
-在 GitHub 上先创建 Release 草稿，再上传安装包、免安装压缩包、`update-manifest.json` 和对应源码 `SapphireSource.zip`，全部传完后再发布为最新正式版。构建后运行 `.venv\Scripts\python.exe release_source.py` 生成源码压缩包。压缩包包含三个等待界面的 Panorama 源文件和随包分发的 DepotDownloader 对应源码。
+在 GitHub 上先创建 Release 草稿，再上传安装包、免安装压缩包、`update-manifest.json` 和对应源码 `SapphireSource.zip`，全部传完后再发布为最新正式版。构建后运行 `.venv\Scripts\python.exe release_source.py` 生成源码压缩包。压缩包包含启动器源码、构建和验证脚本，以及随包分发的 DepotDownloader 对应源码。
 
 正式版需要 Windows 信任的 Authenticode 代码签名证书。将证书接入签名电脑的当前用户个人证书库，使用 Windows SDK 的 SignTool 和证书机构提供的 HTTPS RFC 3161 时间戳地址。签名在打包便携 ZIP 和计算更新清单之前执行。
 
@@ -111,7 +113,7 @@ python client.py --self-test
 
 构建会核对便携程序和安装程序的发布者与时间戳。内部测试可以省略签名参数，并用 `-OutputDirectory .build\public-test` 将产物放在单独的目录。
 
-从源码压缩包构建时，将 `panorama-source` 下的 `panorama` 文件夹放入 Dota 2 创意工坊工具的 `content/dota_addons/thd_public`，再在源码目录运行 `build.ps1`。
+安装版可从 Windows 设置的「应用」卸载。免安装版可在退出后移除解压目录。卸载后留下的设置与地图副本见[隐私政策](PRIVACY.md)。
 
 ### 用脚本上传到 Gitee
 
@@ -121,7 +123,9 @@ python client.py --self-test
 
 ## 从公开源码构建
 
-本仓库提供蓝宝石的 Panorama 脚本、样式和队伍选择布局补丁。构建时还需要 Dota 2 Workshop Tools 和有权使用的蓝宝石公版地图源码。请在单独的地图源码副本中应用 `panorama-source/waiting-layout.patch`，按原目录放入 `panorama-source/panorama` 中的脚本和样式，再按上文配置构建。补丁基于当前地图的队伍选择布局。如果本机地图已经有蓝宝石等待面板，无需再次应用补丁。
+在 Windows x64 上安装包含 Tk 的 Python 3.14 和 PowerShell 7，运行 [Windows 工作流](.github/workflows/windows.yml) 中的命令即可构建和验证当前源代码。构建不需要 Steam 登录、Dota 2 或 Workshop Tools。历史目录 `panorama-source` 和脚本 `compile-waiting-ui.ps1` 仅供地图开发参考，均不参与客户端构建。
+
+The [Windows workflow](.github/workflows/windows.yml) builds and tests the unsigned client on GitHub-hosted runners. At runtime the player supplies Dota 2 and the [Workshop map](https://steamcommunity.com/sharedfiles/filedetails/?id=2068130513). The client includes [DepotDownloader 3.4.0](https://github.com/SteamRE/DepotDownloader/releases/tag/DepotDownloader_3.4.0) as a separate helper. The build checks the archive SHA-256. The helper license is packaged with the application and the corresponding upstream source is in `third-party/`.
 
 ## 联机数据
 

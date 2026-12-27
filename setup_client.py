@@ -11,6 +11,7 @@ import winreg
 
 from dota import APP_ICON, NO_WINDOW, STATE
 from client_update import VERSION
+import privacy_notice
 
 TITLE = "蓝宝石联机平台"
 APP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\THDSapphire"
@@ -98,7 +99,7 @@ def install():
         if not getattr(sys, "frozen", False):
             messagebox.showerror(TITLE, "请运行发布目录里的 SapphireSetup.exe。")
             return
-        if not messagebox.askokcancel(TITLE, f"将蓝宝石联机平台安装到当前用户，并创建桌面快捷方式。\n\n{INSTALL_DIR}"):
+        if privacy_notice.choose(root, install_dir=INSTALL_DIR) is None:
             return
         try:
             binary = install_files()
