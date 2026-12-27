@@ -65,7 +65,11 @@ def check_steam_startup():
     from client import App, messagebox
 
     window = tk.Tk()
-    app = App(window, automatic=True)
+    with patch.object(client_update, "channel_url", return_value=""), patch.object(App, "work"):
+        app = App(window, automatic=True)
+    # Exercise the row at a fixed size even on a small hosted desktop.
+    window.maxsize(max(850, window.maxsize()[0]), max(720, window.maxsize()[1]))
+    window.geometry("850x720")
     # This test drives Steam and history polling explicitly.
     for callback in window.tk.splitlist(window.tk.call("after", "info")):
         window.after_cancel(callback)
@@ -116,8 +120,16 @@ def check_steam_startup():
                 row = app.room.id
                 assert app.table.set(row, "rating") == "1029 分"
                 window.update_idletasks()
-                x, y, _, height = app.table.bbox(row)
-                app.table.event_generate("<ButtonRelease-1>", x=x + 10, y=y + height // 2)
+                # A non-interactive Windows runner can discard synthetic mouse events.
+                # Check the binding, hit-test a real cell and exercise the same handler.
+                assert app.table.bind("<ButtonRelease-1>")
+                x, y, width, height = app.table.bbox(row, "name")
+                event = tk.Event()
+                event.x, event.y = x + width // 2, y + height // 2
+                assert app.table.identify_row(event.y) == row
+                assert app.table.identify_region(event.x, event.y) == "cell", (
+                    app.table.winfo_geometry(), x, y, width, height)
+                app.open_player_row(event)
                 assert app.viewed_account() == "112"
                 assert app.history_cache["112"][0] is history
             finally:
